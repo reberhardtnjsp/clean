@@ -13,8 +13,8 @@ main{max-width:1240px;margin:0 auto;padding:16px}
 h1{font-size:22px;margin:0 0 12px;font-weight:600}
 .stage{position:relative;aspect-ratio:16/9;background:#000;border-radius:8px;overflow:hidden}
 #player{position:absolute;inset:0;width:100%;height:100%}
-#badge{position:absolute;top:12px;right:12px;padding:6px 12px;border-radius:6px;background:var(--accent);color:#fff;font-weight:700;display:none;pointer-events:none}
-#badge.on{display:block}
+#badge{position:absolute;top:8px;left:50%;transform:translateX(-50%);width:10px;height:10px;border-radius:50%;background:#2ecc71;box-shadow:0 0 0 1px rgba(0,0,0,.55);pointer-events:none}
+#badge.on{background:#e74c3c}
 .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
 button{font:inherit;min-height:44px;padding:0 14px;border-radius:6px;border:1px solid #3a434d;background:var(--panel);color:var(--ink);cursor:pointer}
 button:hover{border-color:var(--dim)}button:focus-visible,input:focus-visible{outline:2px solid var(--ok);outline-offset:2px}
@@ -41,7 +41,7 @@ a.bm{display:inline-block;padding:8px 14px;border-radius:6px;background:var(--ok
 <body>
 <main>
 <h1 id="title">Clean video player</h1>
-<div class="stage"><div id="player"></div><div id="badge">Muted</div></div>
+<div class="stage"><div id="player"></div><div id="badge" role="status" aria-label="Auto-mute on"></div></div>
 
 <div class="bar">
   <button class="main" id="play">Play / pause</button>
@@ -92,7 +92,7 @@ a.bm{display:inline-block;padding:8px 14px;border-radius:6px;background:var(--ok
   <ol class="note">
     <li>Drag this button to your bookmarks bar: <a id="bm" class="bm" href="#">Clean mute</a> (or press <button id="bmcopy" type="button">Copy bookmark code</button>, make any bookmark, and paste the code in as its address).</li>
     <li>Open the video the usual way, e.g. <b>yout-ube.com/watch?v=VIDEO</b>.</li>
-    <li>Tap the <b>Clean mute</b> bookmark. A green "Auto-mute on" tag appears at the top center; it turns red while muting.</li>
+    <li>Tap the <b>Clean mute</b> bookmark. A small dot appears at the top center: green = muting is on, red = muting right now, orange = no marks for this video.</li>
   </ol>
   <p class="note">The bookmark holds the marks for <span id="bmlist">these videos</span> as of now. After you change marks, make the bookmark again. Reloading the video page switches the muting off; tap the bookmark again.</p>
 </details>
@@ -176,7 +176,7 @@ function allMarks() {
   for (const id in map) if (map[id].length) out[id] = map[id].map(r => [+r.s.toFixed(2), +r.e.toFixed(2)]);
   return out;
 }
-const BM_BODY = `(()=>{const M=__MARKS__;const L=0.15;const id=(location.pathname.match(/\\/embed\\/([\\w-]{11})/)||[])[1]||new URLSearchParams(location.search).get('v');const k=M[id];const b=document.createElement('div');b.style.cssText='position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:2147483647;color:#fff;font:bold 15px sans-serif;padding:5px 10px;border-radius:5px;pointer-events:none;background:#1f8a5b';document.body.appendChild(b);if(!k){b.style.background='#a33';b.textContent='No mute marks for this video';return}clearInterval(window.__cm);let we=false;const n='Auto-mute on ('+k.length+')';b.textContent=n;window.__cm=setInterval(()=>{const v=document.querySelector('video');if(!v)return;const p=document.getElementById('movie_player'),t=v.currentTime,inn=k.some(m=>t>=m[0]-L&&t<=m[1]);const mu=p&&p.isMuted?p.isMuted():v.muted;if(inn&&!we){if(!mu){p&&p.mute?p.mute():v.muted=true;we=true}}else if(!inn&&we){p&&p.unMute?p.unMute():v.muted=false;we=false}b.textContent=inn?'Muted':n;b.style.background=inn?'#d9342b':'#1f8a5b';b.style.opacity=inn?'1':'.55'},40)})();void 0`;
+const BM_BODY = `(()=>{const M=__MARKS__;const L=0.15;const id=(location.pathname.match(/\\/embed\\/([\\w-]{11})/)||[])[1]||new URLSearchParams(location.search).get('v');const k=M[id];const old=document.getElementById('cleanmute-dot');if(old)old.remove();const b=document.createElement('div');b.id='cleanmute-dot';b.style.cssText='position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:2147483647;width:10px;height:10px;border-radius:50%;pointer-events:none;background:#2ecc71;box-shadow:0 0 0 1px rgba(0,0,0,.55)';document.body.appendChild(b);if(!k){b.style.background='#f0a500';return}clearInterval(window.__cm);let we=false;window.__cm=setInterval(()=>{const v=document.querySelector('video');if(!v)return;const p=document.getElementById('movie_player'),t=v.currentTime,inn=k.some(m=>t>=m[0]-L&&t<=m[1]);const mu=p&&p.isMuted?p.isMuted():v.muted;if(inn&&!we){if(!mu){p&&p.mute?p.mute():v.muted=true;we=true}}else if(!inn&&we){p&&p.unMute?p.unMute():v.muted=false;we=false}b.style.background=inn?'#e74c3c':'#2ecc71'},40)})();void 0`;
 let bmCode = '';
 function buildBookmark() {
   const marks = allMarks();
