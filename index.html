@@ -254,7 +254,7 @@ $('find').onclick = () => {
     }
   });
   save(); render();
-  $('status').textContent = found ? `Found ${found} word${found > 1 ? 's' : ''}, added ${added} new mark${added === 1 ? '' : 's'} (others overlap existing marks). Test each one.` : 'No listed words found in the transcript.';
+  $('status').textContent = found ? `Found ${found} word${found > 1 ? 's' : ''}, added ${added} new mark${added === 1 ? '' : 's'}${found > added ? ` (${found - added} already covered by existing marks)` : ''}. Test each one.` : 'No listed words found in the transcript.';
 };
 
 // Link that carries the video and its marks, e.g. ?v=ID&mute=2156.1-2157.1,2713.8-2714.6
