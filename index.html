@@ -26,7 +26,10 @@ table{width:100%;border-collapse:collapse;margin:8px 0}
 td,th{padding:6px;text-align:left;border-bottom:1px solid #2c333b;font-size:15px}
 th{color:var(--dim);font-weight:500}
 input{font:inherit;font-size:16px;width:100%;padding:8px;border-radius:6px;border:1px solid #3a434d;background:#0f1215;color:var(--ink)}
-input.t{max-width:110px}
+input.t{max-width:96px}
+.tc{display:flex;align-items:stretch;gap:4px}
+.ud{display:flex;flex-direction:column;gap:2px}
+.ud button{min-height:21px;padding:0 10px;font-size:11px;line-height:1}
 textarea{font:inherit;font-size:16px;width:100%;padding:8px;border-radius:6px;border:1px solid #3a434d;background:#0f1215;color:var(--ink);margin:6px 0}
 #finder{background:#232a31;margin:10px 0}
 #url{flex:1 1 320px;min-height:44px}
@@ -53,7 +56,7 @@ a.bm{display:inline-block;padding:8px 14px;border-radius:6px;background:var(--ok
     <input id="url" placeholder="Paste a YouTube link (watch, youtu.be, embed or nocookie)" autocomplete="off">
     <button type="submit">Load video</button>
   </form>
-  <p class="note">Each video keeps its own mute list, saved in this browser. Loading a video starts it paused at the beginning.</p>
+  <p class="note">Each video keeps its own mute list, saved in this browser. Loading a video starts it paused at the beginning. ▲ ▼ next to a time move it 0.2 s (or click in a time and use the arrow keys).</p>
   <table>
     <thead><tr><th>Start</th><th>End</th><th>Word / note</th><th></th></tr></thead>
     <tbody id="rows"></tbody>
@@ -143,12 +146,15 @@ function loadList(id, fromLink) {
 }
 const save = () => store.set(keyFor(video), JSON.stringify(list));
 
+const timeCell = (i, k, v, label) => `<span class="tc"><input class="t" data-i="${i}" data-k="${k}" value="${fmt(v)}" aria-label="${label}">` +
+  `<span class="ud"><button type="button" data-nudge="${i},${k},1" aria-label="${label} later by 0.2 seconds">▲</button>` +
+  `<button type="button" data-nudge="${i},${k},-1" aria-label="${label} earlier by 0.2 seconds">▼</button></span></span>`;
 function render() {
   list.sort((a, b) => a.s - b.s);
   $('count').textContent = list.length;
   $('rows').innerHTML = list.length ? list.map((r, i) => `<tr>
-    <td><input class="t" data-i="${i}" data-k="s" value="${fmt(r.s)}" aria-label="Start"></td>
-    <td><input class="t" data-i="${i}" data-k="e" value="${fmt(r.e)}" aria-label="End"></td>
+    <td>${timeCell(i, 's', r.s, 'Start')}</td>
+    <td>${timeCell(i, 'e', r.e, 'End')}</td>
     <td><input data-i="${i}" data-k="w" value="${esc(r.w || '')}" aria-label="Note"></td>
     <td><button data-test="${i}">Test</button> <button data-del="${i}" aria-label="Delete row">✕</button></td></tr>`).join('')
     : '<tr><td colspan="4" class="note">No marks yet. Play the video and press M after each word you want muted.</td></tr>';
@@ -191,8 +197,32 @@ $('rows').addEventListener('change', ev => {
   if (r.e < r.s) r.e = r.s + 0.5;
   save(); render();
 });
+// Up/down arrows next to each time: 0.2 s per press (also the keyboard's ↑ ↓ keys inside a time box).
+const STEP = 0.2;
+function nudge(i, k, dir) {
+  const r = list[i]; if (!r) return;
+  r[k] = Math.max(0, Math.round((r[k] + dir * STEP) * 10) / 10);
+  if (r.e <= r.s) { if (k === 's') r.e = r.s + STEP; else r.s = Math.max(0, r.e - STEP); }
+  save(); render();
+  const j = list.indexOf(r);   // rows re-sort by start time; keep focus on the same mark
+  return j;
+}
+$('rows').addEventListener('keydown', ev => {
+  const el = ev.target;
+  if ((ev.key === 'ArrowUp' || ev.key === 'ArrowDown') && (el.dataset.k === 's' || el.dataset.k === 'e')) {
+    ev.preventDefault();
+    const j = nudge(+el.dataset.i, el.dataset.k, ev.key === 'ArrowUp' ? 1 : -1);
+    const again = document.querySelector(`#rows input[data-i="${j}"][data-k="${el.dataset.k}"]`); if (again) again.focus();
+  }
+});
 $('rows').addEventListener('click', ev => {
-  const t = ev.target;
+  const t = ev.target.closest('button'); if (!t) return;
+  if (t.dataset.nudge) {
+    const [i, k, d] = t.dataset.nudge.split(',');
+    const j = nudge(+i, k, +d);
+    const again = document.querySelector(`#rows button[data-nudge="${j},${k},${d}"]`); if (again) again.focus();
+    return;
+  }
   if (t.dataset.del) { list.splice(+t.dataset.del, 1); save(); render(); }
   if (t.dataset.test && player) { player.seekTo(Math.max(0, list[+t.dataset.test].s - 4), true); player.playVideo(); }
 });
