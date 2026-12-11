@@ -166,7 +166,7 @@ function setVideo(id, start, marks) {
   if (marks) save();
   store.set(LAST_KEY, id);
   render();
-  $('url').value = 'https://www.youtube.com/watch?v=' + id + (startAt ? '&t=' + startAt : '');
+  $('url').value = 'https://www.youtube-nocookie.com/embed/' + id + (startAt ? '?start=' + startAt : '');
   history.replaceState(null, '', location.pathname + '?v=' + id + (startAt ? '&start=' + startAt : ''));
 }
 
