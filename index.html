@@ -28,7 +28,9 @@ th{color:var(--dim);font-weight:500}
 input{font:inherit;font-size:16px;width:100%;padding:8px;border-radius:6px;border:1px solid #3a434d;background:#0f1215;color:var(--ink)}
 input.t{max-width:110px}
 #url{flex:1 1 320px;min-height:44px}
-p.note{color:var(--dim);font-size:14px;margin:6px 0}
+p.note,ol.note{color:var(--dim);font-size:14px;margin:6px 0}
+ol.note li{margin:6px 0}
+a.bm{display:inline-block;padding:8px 14px;border-radius:6px;background:var(--ok);color:#06140d;font-weight:700;text-decoration:none;cursor:grab}
 </style>
 </head>
 <body>
@@ -61,6 +63,17 @@ p.note{color:var(--dim);font-size:14px;margin:6px 0}
   </div>
   <p class="note">To catch a word you hear: press <b>M</b> (or "Mark a word here") right after it. That adds a row from 1.5 s before to 0.3 s after; nudge the times, then press Test (it jumps 4 s before the spot).</p>
   <p class="note">Marks are saved only in the browser where you made them. To use them on another screen (like the classroom TV), press "Copy link with these marks" and open that link there.</p>
+</details>
+
+<details id="adfree">
+  <summary>Ad-free mode: mute bookmark for the no-cookie page</summary>
+  <p class="note">This page can get YouTube ads because the video sits inside it. The plain no-cookie page (what yout-ube.com opens) usually has none. This bookmark adds the same muting to that page.</p>
+  <ol class="note">
+    <li>Drag this button to your bookmarks bar: <a id="bm" class="bm" href="#">Clean mute</a> (or press <button id="bmcopy" type="button">Copy bookmark code</button>, make any bookmark, and paste the code in as its address).</li>
+    <li>Open the video the usual way, e.g. <b>yout-ube.com/watch?v=VIDEO</b>.</li>
+    <li>Tap the <b>Clean mute</b> bookmark. A green "Auto-mute on" tag appears at the top center; it turns red while muting.</li>
+  </ol>
+  <p class="note">The bookmark holds the marks for <span id="bmlist">these videos</span> as of now. After you change marks, make the bookmark again. Reloading the video page switches the muting off; tap the bookmark again.</p>
 </details>
 </main>
 
@@ -121,7 +134,38 @@ function render() {
     <td><input data-i="${i}" data-k="w" value="${esc(r.w || '')}" aria-label="Note"></td>
     <td><button data-test="${i}">Test</button> <button data-del="${i}" aria-label="Delete row">✕</button></td></tr>`).join('')
     : '<tr><td colspan="4" class="note">No marks yet. Play the video and press M after each word you want muted.</td></tr>';
+  buildBookmark();
 }
+
+// ---- bookmark for the plain no-cookie page (tested on youtube-nocookie.com/embed/…) ----
+function allMarks() {
+  const map = {};
+  for (const id in BUILT_IN) map[id] = BUILT_IN[id];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i), m = /^clean-player-([\w-]{11})$/.exec(k);
+      if (m) { const v = JSON.parse(localStorage.getItem(k)); if (Array.isArray(v)) map[m[1]] = v; }
+    }
+  } catch (e) {}
+  map[video] = list;
+  const out = {};
+  for (const id in map) if (map[id].length) out[id] = map[id].map(r => [+r.s.toFixed(2), +r.e.toFixed(2)]);
+  return out;
+}
+const BM_BODY = `(()=>{const M=__MARKS__;const L=0.15;const id=(location.pathname.match(/\\/embed\\/([\\w-]{11})/)||[])[1]||new URLSearchParams(location.search).get('v');const k=M[id];const b=document.createElement('div');b.style.cssText='position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:2147483647;color:#fff;font:bold 15px sans-serif;padding:5px 10px;border-radius:5px;pointer-events:none;background:#1f8a5b';document.body.appendChild(b);if(!k){b.style.background='#a33';b.textContent='No mute marks for this video';return}clearInterval(window.__cm);let we=false;const n='Auto-mute on ('+k.length+')';b.textContent=n;window.__cm=setInterval(()=>{const v=document.querySelector('video');if(!v)return;const p=document.getElementById('movie_player'),t=v.currentTime,inn=k.some(m=>t>=m[0]-L&&t<=m[1]);const mu=p&&p.isMuted?p.isMuted():v.muted;if(inn&&!we){if(!mu){p&&p.mute?p.mute():v.muted=true;we=true}}else if(!inn&&we){p&&p.unMute?p.unMute():v.muted=false;we=false}b.textContent=inn?'Muted':n;b.style.background=inn?'#d9342b':'#1f8a5b';b.style.opacity=inn?'1':'.55'},40)})();void 0`;
+let bmCode = '';
+function buildBookmark() {
+  const marks = allMarks();
+  bmCode = 'javascript:' + encodeURIComponent(BM_BODY.replace('__MARKS__', JSON.stringify(marks)));
+  $('bm').href = bmCode;
+  const n = Object.keys(marks).length;
+  $('bmlist').textContent = n === 1 ? '1 video' : n + ' videos';
+}
+$('bm').addEventListener('click', ev => { ev.preventDefault(); $('status').textContent = 'Drag the Clean mute button to your bookmarks bar instead of clicking it.'; });
+$('bmcopy').onclick = async () => {
+  try { await navigator.clipboard.writeText(bmCode); $('status').textContent = 'Bookmark code copied.'; }
+  catch (e) { $('url').value = bmCode; $('url').select(); $('status').textContent = 'Copy the bookmark code from the link box.'; }
+};
 $('rows').addEventListener('change', ev => {
   const el = ev.target, r = list[el.dataset.i]; if (!r) return;
   if (el.dataset.k === 'w') r.w = el.value;
