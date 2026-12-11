@@ -77,7 +77,7 @@ a.bm{display:inline-block;padding:8px 14px;border-radius:6px;background:var(--ok
       <button id="find" type="button">Find and mark</button>
       <button id="wordsReset" type="button">Default word list</button>
     </div>
-    <p class="note">The transcript only gives a time every few seconds, so the page estimates where each word falls and mutes about 2 seconds around it. Auto-captions write bleeped words as [ __ ]; those are found too. Captions can leave words out, so listen through once.</p>
+    <p class="note">The transcript only gives a time every few seconds, so the page estimates where each word falls and mutes 3 seconds around it. Estimates can be up to 2 seconds off: press Test on every auto mark and slide Start or End if the word slips through. Auto-captions write bleeped words as [ __ ]; those are found too. Captions can leave words out, so listen through once.</p>
   </details>
   <p class="note">To catch a word you hear: press <b>M</b> (or "Mark a word here") right after it. That adds a row from 1.5 s before to 0.3 s after; nudge the times, then press Test (it jumps 4 s before the spot).</p>
   <p class="note">Marks are saved only in the browser where you made them. To use them on another screen (like the classroom TV), press "Copy link with these marks" and open that link there.</p>
@@ -216,13 +216,16 @@ $('wordsReset').onclick = () => { $('words').value = DEFAULT_WORDS; store.set(WO
 
 // Turn the pasted text into [{t: seconds, text}] segments.
 function parseTranscript(raw) {
-  const stamp = /^\s*((?:\d+:)?\d{1,2}:\d{2})\b\s*(.*)$/;
-  const spoken = /^\s*(\d+ hours?,?\s*)?(\d+ minutes?,?\s*)?(\d+ seconds?)?\s*/; // "35 minutes, 49 seconds" (screen-reader text)
+  // Copied from YouTube's panel a line looks like "35:4935 minutes, 49 secondsIt runs the program…"
+  // (time, the screen-reader words, then the text, with no spaces); older copies have them on separate lines.
+  const spokenPart = '(?:\\d+ hours?,?\\s*)?(?:\\d+ minutes?,?\\s*)?(?:\\d+ seconds?)?';
+  const stamp = new RegExp('^\\s*((?:\\d+:)?\\d{1,2}:\\d{2})(?!\\d*:)\\s*' + spokenPart + '\\s*(.*)$');
+  const spoken = new RegExp('^\\s*' + spokenPart + '\\s*');
   const segs = [];
   for (const line of raw.split(/\r?\n/)) {
     const m = stamp.exec(line);
-    if (m) { segs.push({t: parseTime(m[1]), text: m[2].replace(spoken, '')}); }
-    else if (segs.length && line.trim()) {
+    if (m) { segs.push({t: parseTime(m[1]), text: m[2]}); }
+    else if (segs.length && line.trim() && !/^\s*Chapter \d+\s*:/i.test(line)) {   // chapter titles aren't spoken
       const s = segs[segs.length - 1], rest = line.replace(spoken, '').trim();
       if (rest) s.text += (s.text ? ' ' : '') + rest;
     }
@@ -248,8 +251,8 @@ $('find').onclick = () => {
     for (const m of s.text.matchAll(re)) {
       found++;
       const at = s.t + span * (m.index + m[0].length / 2) / len;      // estimated time of the word
-      const r = {s: Math.max(0, at - 1.0), e: at + 1.0, w: 'auto: ' + m[0]};
-      if (dur) r.e = Math.min(r.e, dur);
+      const r = {s: Math.max(0, at - 1.5), e: at + 1.5, w: 'auto: ' + m[0]};   // estimates can be ~2 s off
+      if (dur) { if (at > dur) continue; r.e = Math.min(r.e, dur); }
       if (!list.some(x => x.s <= r.e && r.s <= x.e)) { list.push(r); added++; }
     }
   });
