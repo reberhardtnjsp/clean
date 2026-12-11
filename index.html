@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Clean video player</title>
+<style>
+:root{color-scheme:dark;--bg:#111417;--panel:#1b2026;--ink:#eef1f4;--dim:#9aa4ae;--accent:#ff5a4e;--ok:#4cc38a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1240px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:0 0 12px;font-weight:600}
+.stage{position:relative;aspect-ratio:16/9;background:#000;border-radius:8px;overflow:hidden}
+#player{position:absolute;inset:0;width:100%;height:100%}
+#badge{position:absolute;top:12px;right:12px;padding:6px 12px;border-radius:6px;background:var(--accent);color:#fff;font-weight:700;display:none;pointer-events:none}
+#badge.on{display:block}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
+button{font:inherit;min-height:44px;padding:0 14px;border-radius:6px;border:1px solid #3a434d;background:var(--panel);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--dim)}button:focus-visible,input:focus-visible{outline:2px solid var(--ok);outline-offset:2px}
+button.main{background:var(--ok);border-color:var(--ok);color:#06140d;font-weight:600}
+#status{color:var(--dim);font-size:14px;margin-left:auto}
+details{background:var(--panel);border-radius:8px;padding:12px 16px;margin-top:12px}
+summary{cursor:pointer;font-weight:600;min-height:32px}
+table{width:100%;border-collapse:collapse;margin:8px 0}
+td,th{padding:6px;text-align:left;border-bottom:1px solid #2c333b;font-size:15px}
+th{color:var(--dim);font-weight:500}
+input{font:inherit;font-size:16px;width:100%;padding:8px;border-radius:6px;border:1px solid #3a434d;background:#0f1215;color:var(--ink)}
+input.t{max-width:110px}
+#url{flex:1 1 320px;min-height:44px}
+p.note{color:var(--dim);font-size:14px;margin:6px 0}
+</style>
+</head>
+<body>
+<main>
+<h1 id="title">Clean video player</h1>
+<div class="stage"><div id="player"></div><div id="badge">Muted</div></div>
+
+<div class="bar">
+  <button class="main" id="play">Play / pause</button>
+  <button id="restart">Restart (paused)</button>
+  <button id="mark" title="Keyboard: M">Mark a word here (M)</button>
+  <span id="status">Loading player…</span>
+</div>
+
+<details id="list" open>
+  <summary>Video and mute list (<span id="count">0</span>)</summary>
+  <form class="bar" id="load">
+    <input id="url" placeholder="Paste a YouTube link (watch, youtu.be, embed or nocookie)" autocomplete="off">
+    <button type="submit">Load video</button>
+  </form>
+  <p class="note">Each video keeps its own mute list, saved in this browser. Loading a video starts it paused at the beginning.</p>
+  <table>
+    <thead><tr><th>Start</th><th>End</th><th>Word / note</th><th></th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <div class="bar">
+    <button id="add">Add a row</button>
+    <button id="copy">Copy link with these marks</button>
+    <button id="reset">Reset list</button>
+  </div>
+  <p class="note">To catch a word you hear: press <b>M</b> (or "Mark a word here") right after it. That adds a row from 1.5 s before to 0.3 s after; nudge the times, then press Test (it jumps 4 s before the spot).</p>
+  <p class="note">Marks are saved only in the browser where you made them. To use them on another screen (like the classroom TV), press "Copy link with these marks" and open that link there.</p>
+</details>
+</main>
+
+<script>
+{
+// Built-in lists. Times for aoag03mSuXQ came from YouTube's auto-captions and were tested (35:56.4 and 45:14.0).
+const BUILT_IN = {
+  aoag03mSuXQ: [
+    {s: 2156.1, e: 2157.1, w: '"raising hell" (35:56)'},
+    {s: 2713.8, e: 2714.6, w: '"all hell breaks loose" (45:14)'}
+  ]
+};
+const FIRST_VIDEO = 'aoag03mSuXQ';
+const LAST_KEY = 'clean-player-last';
+const keyFor = id => 'clean-player-' + id;   // same key the first version used, so saved marks carry over
+
+const $ = id => document.getElementById(id);
+const fmt = t => { t = Math.max(0, t); const m = Math.floor(t / 60), s = (t - m * 60).toFixed(1); return m + ':' + (s < 10 ? '0' : '') + s; };
+const parseTime = v => { v = String(v).trim(); if (!v) return NaN; return v.split(':').map(Number).reduce((a, b) => a * 60 + b, 0); };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+};
+
+// Pull the video id and start time out of any YouTube link, or a bare 11-character id.
+function parseLink(text) {
+  text = String(text).trim();
+  if (/^[\w-]{11}$/.test(text)) return {id: text, start: 0};
+  let u;
+  try { u = new URL(text.includes('://') ? text : 'https://' + text); } catch (e) { return null; }
+  let id = u.searchParams.get('v');
+  if (!id) {
+    const m = u.pathname.match(/\/(?:embed|shorts|live|v)\/([\w-]{11})/) || (u.hostname.endsWith('youtu.be') && u.pathname.match(/^\/([\w-]{11})/));
+    if (m) id = m[1];
+  }
+  if (!id || !/^[\w-]{11}$/.test(id)) return null;
+  const st = u.searchParams.get('start') || u.searchParams.get('t') || '';
+  const start = parseInt(String(st).replace(/s$/, ''), 10) || 0;
+  return {id, start};
+}
+
+let video = FIRST_VIDEO, startAt = 0, list = [];
+
+function loadList(id, fromLink) {
+  if (fromLink) return fromLink;
+  try { const saved = JSON.parse(store.get(keyFor(id))); if (Array.isArray(saved)) return saved; } catch (e) {}
+  return (BUILT_IN[id] || []).map(r => ({...r}));
+}
+const save = () => store.set(keyFor(video), JSON.stringify(list));
+
+function render() {
+  list.sort((a, b) => a.s - b.s);
+  $('count').textContent = list.length;
+  $('rows').innerHTML = list.length ? list.map((r, i) => `<tr>
+    <td><input class="t" data-i="${i}" data-k="s" value="${fmt(r.s)}" aria-label="Start"></td>
+    <td><input class="t" data-i="${i}" data-k="e" value="${fmt(r.e)}" aria-label="End"></td>
+    <td><input data-i="${i}" data-k="w" value="${esc(r.w || '')}" aria-label="Note"></td>
+    <td><button data-test="${i}">Test</button> <button data-del="${i}" aria-label="Delete row">✕</button></td></tr>`).join('')
+    : '<tr><td colspan="4" class="note">No marks yet. Play the video and press M after each word you want muted.</td></tr>';
+}
+$('rows').addEventListener('change', ev => {
+  const el = ev.target, r = list[el.dataset.i]; if (!r) return;
+  if (el.dataset.k === 'w') r.w = el.value;
+  else { const t = parseTime(el.value); if (!isNaN(t)) r[el.dataset.k] = t; }
+  if (r.e < r.s) r.e = r.s + 0.5;
+  save(); render();
+});
+$('rows').addEventListener('click', ev => {
+  const t = ev.target;
+  if (t.dataset.del) { list.splice(+t.dataset.del, 1); save(); render(); }
+  if (t.dataset.test && player) { player.seekTo(Math.max(0, list[+t.dataset.test].s - 4), true); player.playVideo(); }
+});
+$('add').onclick = () => { const now = player ? player.getCurrentTime() : 0; list.push({s: now, e: now + 0.8, w: ''}); save(); render(); };
+$('reset').onclick = () => {
+  const built = BUILT_IN[video];
+  list = built ? built.map(r => ({...r})) : [];
+  save(); render();
+  $('status').textContent = built ? 'List reset to the built-in marks.' : 'List cleared.';
+};
+function mark() { if (!player) return; const t = player.getCurrentTime(); list.push({s: Math.max(0, t - 1.5), e: t + 0.3, w: 'marked'}); save(); render(); $('status').textContent = 'Marked ' + fmt(t); }
+$('mark').onclick = mark;
+document.addEventListener('keydown', ev => { if ((ev.key === 'm' || ev.key === 'M') && ev.target.tagName !== 'INPUT') mark(); });
+
+// Link that carries the video and its marks, e.g. ?v=ID&mute=2156.1-2157.1,2713.8-2714.6
+function shareLink() {
+  const base = location.origin === 'null' ? location.href.split('?')[0] : location.origin + location.pathname;
+  const m = list.map(r => r.s.toFixed(1) + '-' + r.e.toFixed(1)).join(',');
+  return base + '?v=' + video + (startAt ? '&start=' + startAt : '') + (m ? '&mute=' + m : '');
+}
+$('copy').onclick = async () => {
+  const link = shareLink();
+  try { await navigator.clipboard.writeText(link); $('status').textContent = 'Link copied.'; }
+  catch (e) { $('url').value = link; $('url').select(); $('status').textContent = 'Copy the selected link from the box.'; }
+};
+
+// ---- player ----
+let player = null, weMuted = false;
+
+function setVideo(id, start, marks) {
+  video = id; startAt = start || 0;
+  list = loadList(id, marks);
+  if (marks) save();
+  store.set(LAST_KEY, id);
+  render();
+  $('url').value = 'https://www.youtube.com/watch?v=' + id + (startAt ? '&t=' + startAt : '');
+  history.replaceState(null, '', location.pathname + '?v=' + id + (startAt ? '&start=' + startAt : ''));
+}
+
+function restartPaused() {
+  if (!player) return;
+  if (weMuted) { player.unMute(); weMuted = false; }
+  player.cueVideoById({videoId: video, startSeconds: startAt});
+  $('status').textContent = 'Ready at the start, paused.';
+}
+$('restart').onclick = restartPaused;
+$('play').onclick = () => { if (!player) return; player.getPlayerState() === 1 ? player.pauseVideo() : player.playVideo(); };
+
+$('load').addEventListener('submit', ev => {
+  ev.preventDefault();
+  const p = parseLink($('url').value);
+  if (!p) { $('status').textContent = "That doesn't look like a YouTube link."; return; }
+  setVideo(p.id, p.start);
+  restartPaused();
+});
+
+function showTitle() {
+  const d = player && player.getVideoData && player.getVideoData();
+  $('title').textContent = (d && d.title) ? d.title : 'Clean video player';
+}
+
+// Starting video: from the page link (?v=…&mute=…), else the last one used, else the first video.
+{
+  const q = new URLSearchParams(location.search);
+  const p = q.get('v') ? parseLink(q.get('v')) : null;
+  let marks = null;
+  if (p && q.get('mute')) {
+    marks = q.get('mute').split(',').map(x => x.split('-').map(Number)).filter(a => a.length === 2 && a.every(isFinite)).map(([s, e]) => ({s, e, w: 'from link'}));
+  }
+  const last = store.get(LAST_KEY);
+  if (p) setVideo(p.id, parseInt(q.get('start'), 10) || 0, marks);
+  else setVideo(/^[\w-]{11}$/.test(last || '') ? last : FIRST_VIDEO, 0);
+}
+
+window.onYouTubeIframeAPIReady = () => {
+  player = new YT.Player('player', {
+    host: 'https://www.youtube-nocookie.com',
+    videoId: video,
+    playerVars: {rel: 0, iv_load_policy: 3, playsinline: 1, start: startAt || undefined, origin: location.origin === 'null' ? undefined : location.origin},
+    events: {
+      onReady: () => { $('status').textContent = 'Ready. Auto-mute is on.'; showTitle(); setInterval(tick, 40); },
+      onStateChange: showTitle,
+      onError: e => { $('status').textContent = 'YouTube error ' + e.data + (e.data === 153 ? ': open this page from a web address, not a file.' : (e.data === 101 || e.data === 150 ? ': this video does not allow embedding.' : '')); }
+    }
+  });
+};
+
+const LEAD = 0.15; // start muting a little early to cover polling and audio delay
+function tick() {
+  if (!player || !player.getCurrentTime) return;
+  const t = player.getCurrentTime();
+  const inside = list.some(r => t >= r.s - LEAD && t <= r.e);
+  if (inside && !weMuted) {
+    if (!player.isMuted()) { player.mute(); weMuted = true; }
+  } else if (!inside && weMuted) {
+    player.unMute(); weMuted = false;
+  }
+  $('badge').classList.toggle('on', inside);
+}
+
+const tag = document.createElement('script');
+tag.src = 'https://www.youtube.com/iframe_api';
+document.head.appendChild(tag);
+}
+</script>
+</body>
+</html>
