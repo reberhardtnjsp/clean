@@ -35,6 +35,8 @@ textarea{font:inherit;font-size:16px;width:100%;padding:8px;border-radius:6px;bo
 #url{flex:1 1 320px;min-height:44px}
 p.note,ol.note{color:var(--dim);font-size:14px;margin:6px 0}
 ol.note li{margin:6px 0}
+a.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:6px;background:#2f6fde;color:#fff;font-weight:600;text-decoration:none}
+a.btn:focus-visible{outline:2px solid var(--ok);outline-offset:2px}
 a.bm{display:inline-block;padding:8px 14px;border-radius:6px;background:var(--ok);color:#06140d;font-weight:700;text-decoration:none;cursor:grab}
 </style>
 </head>
@@ -47,6 +49,7 @@ a.bm{display:inline-block;padding:8px 14px;border-radius:6px;background:var(--ok
   <button class="main" id="play">Play / pause</button>
   <button id="restart">Restart (paused)</button>
   <button id="mark" title="Keyboard: M">Mark a word here (M)</button>
+  <a id="adfreeBtn" class="btn" target="_blank" rel="noopener" href="#">Play ad-free ↗</a>
   <span id="status">Loading player…</span>
 </div>
 
@@ -63,7 +66,7 @@ a.bm{display:inline-block;padding:8px 14px;border-radius:6px;background:var(--ok
   </table>
   <div class="bar">
     <button id="add">Add a row</button>
-    <button id="copy">Copy link with these marks</button>
+    <button id="copy">Copy class link</button>
     <button id="reset">Reset list</button>
   </div>
   <details id="finder">
@@ -80,21 +83,21 @@ a.bm{display:inline-block;padding:8px 14px;border-radius:6px;background:var(--ok
       <button id="find" type="button">Find and mark</button>
       <button id="wordsReset" type="button">Default word list</button>
     </div>
-    <p class="note">The transcript only gives a time every few seconds, so the page estimates where each word falls and mutes 3 seconds around it. Estimates can be up to 2 seconds off: press Test on every auto mark and slide Start or End if the word slips through. Auto-captions write bleeped words as [ __ ]; those are found too. Captions can leave words out, so listen through once.</p>
+    <p class="note">The transcript only gives a time every few seconds, so the page estimates where each word falls and mutes about 3 seconds around it. Estimates can be up to 2 seconds off: press Test on every auto mark and slide Start or End if the word slips through. Auto-captions write bleeped words as [ __ ]; those are found too. Captions can leave words out, so listen through once.</p>
   </details>
   <p class="note">To catch a word you hear: press <b>M</b> (or "Mark a word here") right after it. That adds a row from 1.5 s before to 0.3 s after; nudge the times, then press Test (it jumps 4 s before the spot).</p>
-  <p class="note">Marks are saved only in the browser where you made them. To use them on another screen (like the classroom TV), press "Copy link with these marks" and open that link there.</p>
+  <p class="note">Marks are saved only in the browser where you made them. To use them on another computer (like the classroom TV), press "Copy class link" and open that link there: it goes straight to the ad-free player with the marks.</p>
 </details>
 
-<details id="adfree">
-  <summary>Ad-free mode: mute bookmark for the no-cookie page</summary>
-  <p class="note">This page can get YouTube ads because the video sits inside it. The plain no-cookie page (what yout-ube.com opens) usually has none. This bookmark adds the same muting to that page.</p>
+<details id="adfree" open>
+  <summary>Set up once: the two bookmarks</summary>
+  <p class="note">Drag both buttons to your bookmarks bar (on every computer you use, or let Chrome sync them). They never need to be made again.</p>
   <ol class="note">
-    <li>Drag this button to your bookmarks bar: <a id="bm" class="bm" href="#">Clean mute</a> (or press <button id="bmcopy" type="button">Copy bookmark code</button>, make any bookmark, and paste the code in as its address).</li>
-    <li>Open the video the usual way, e.g. <b>yout-ube.com/watch?v=VIDEO</b>.</li>
-    <li>Tap the <b>Clean mute</b> bookmark. A small dot appears at the top center: green = muting is on, red = muting right now, orange = no marks for this video.</li>
+    <li><a id="ctv" class="bm" href="#">Clean this video</a> Use it on a <b>youtube.com</b> video page. It grabs the transcript, opens this page with the video loaded, and marks the swear words it finds.</li>
+    <li><a id="bm" class="bm" href="#">Clean mute</a> Use it on the ad-free player that <b>Play ad-free</b> opens. A small dot appears at the top center: green = muting is on, red = muting right now, orange = no marks were passed to this page.</li>
   </ol>
-  <p class="note">The bookmark holds the marks for <span id="bmlist">these videos</span> as of now. After you change marks, make the bookmark again. Reloading the video page switches the muting off; tap the bookmark again.</p>
+  <p class="note">Can't drag? Press <button id="ctvcopy" type="button">Copy Clean this video code</button> or <button id="bmcopy" type="button">Copy Clean mute code</button>, make any bookmark, and paste the code in as its address.</p>
+  <p class="note"><b>In class:</b> on this page press <b>Play ad-free</b> (it opens YouTube's own player, which normally has no ads, with your marks attached), then click <b>Clean mute</b>. Reloading the ad-free page switches muting off; click the bookmark again. On another computer, open the <b>class link</b> instead (Copy class link, below the mute list): it opens the ad-free player with the marks.</p>
 </details>
 </main>
 
@@ -158,38 +161,31 @@ function render() {
     <td><input data-i="${i}" data-k="w" value="${esc(r.w || '')}" aria-label="Note"></td>
     <td><button data-test="${i}">Test</button> <button data-del="${i}" aria-label="Delete row">✕</button></td></tr>`).join('')
     : '<tr><td colspan="4" class="note">No marks yet. Play the video and press M after each word you want muted.</td></tr>';
-  buildBookmark();
+  $('adfreeBtn').href = adFreeUrl();
 }
 
-// ---- bookmark for the plain no-cookie page (tested on youtube-nocookie.com/embed/…) ----
-function allMarks() {
-  const map = {};
-  for (const id in BUILT_IN) map[id] = BUILT_IN[id];
-  try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i), m = /^clean-player-([\w-]{11})$/.exec(k);
-      if (m) { const v = JSON.parse(localStorage.getItem(k)); if (Array.isArray(v)) map[m[1]] = v; }
-    }
-  } catch (e) {}
-  map[video] = list;
-  const out = {};
-  for (const id in map) if (map[id].length) out[id] = map[id].map(r => [+r.s.toFixed(2), +r.e.toFixed(2)]);
-  return out;
+// ---- the two bookmarks (static: they never change) ----
+// Clean mute: runs on youtube-nocookie.com/embed/ID#cleanmute=s-e,s-e and mutes those spans.
+const BM_BODY = `(()=>{const L=0.15;const h=(location.hash.match(/cleanmute=([0-9.,-]+)/)||[])[1]||'';const k=h.split(',').map(x=>x.split('-').map(Number)).filter(a=>a.length==2&&a.every(isFinite));const old=document.getElementById('cleanmute-dot');if(old)old.remove();const b=document.createElement('div');b.id='cleanmute-dot';b.style.cssText='position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:2147483647;width:10px;height:10px;border-radius:50%;pointer-events:none;background:#2ecc71;box-shadow:0 0 0 1px rgba(0,0,0,.55)';document.body.appendChild(b);if(!k.length){b.style.background='#f0a500';return}clearInterval(window.__cm);let we=false;window.__cm=setInterval(()=>{const v=document.querySelector('video');if(!v)return;const p=document.getElementById('movie_player'),t=v.currentTime,inn=k.some(m=>t>=m[0]-L&&t<=m[1]);const mu=p&&p.isMuted?p.isMuted():v.muted;if(inn&&!we){if(!mu){p&&p.mute?p.mute():v.muted=true;we=true}}else if(!inn&&we){p&&p.unMute?p.unMute():v.muted=false;we=false}b.style.background=inn?'#e74c3c':'#2ecc71'},40)})();void 0`;
+// Clean this video: runs on a youtube.com video page, opens its transcript, and sends it here.
+const CTV_BODY = `(async()=>{const S=__SITE__;const id=new URLSearchParams(location.search).get('v')||(location.pathname.match(/\\/(?:embed|shorts|live)\\/([\\w-]{11})/)||[])[1];if(!id||!/youtube\\.com$/.test(location.hostname)){alert('Open a video on youtube.com first, then click Clean this video.');return}const W=ms=>new Promise(r=>setTimeout(r,ms));const Q=()=>document.querySelectorAll('transcript-segment-view-model, ytd-transcript-segment-renderer');const tip=document.createElement('div');tip.textContent='Getting the transcript…';tip.style.cssText='position:fixed;top:70px;left:50%;transform:translateX(-50%);z-index:2147483647;background:#111;color:#fff;font:600 15px sans-serif;padding:8px 14px;border-radius:6px';document.body.appendChild(tip);if(!Q().length){const ex=document.querySelector('#description-inline-expander #expand, tp-yt-paper-button#expand');if(ex)ex.click();await W(700);const btn=[...document.querySelectorAll('button')].find(b=>/show transcript/i.test(b.textContent||''));if(btn)btn.click();for(let i=0;i<40&&!Q().length;i++)await W(250);await W(800)}const lines=[...Q()].map(s=>(s.innerText||'').replace(/\\s+/g,' ').trim()).filter(Boolean);location.href=S+'?v='+id+(lines.length?'#tx='+encodeURIComponent(lines.join('\\n')):'#tx=none')})();void 0`;
+const SITE = 'https://reberhardtnjsp.github.io/clean/';
+const bmCode = 'javascript:' + encodeURIComponent(BM_BODY);
+const ctvCode = 'javascript:' + encodeURIComponent(CTV_BODY.replace('__SITE__', JSON.stringify(SITE)));
+$('bm').href = bmCode; $('ctv').href = ctvCode;
+for (const id of ['bm', 'ctv']) $(id).addEventListener('click', ev => { ev.preventDefault(); $('status').textContent = 'Drag that button to your bookmarks bar instead of clicking it.'; });
+async function copyText(text, what) {
+  try { await navigator.clipboard.writeText(text); $('status').textContent = what + ' copied.'; }
+  catch (e) { $('url').value = text; $('url').select(); $('status').textContent = 'Copy the ' + what.toLowerCase() + ' from the link box.'; }
 }
-const BM_BODY = `(()=>{const M=__MARKS__;const L=0.15;const id=(location.pathname.match(/\\/embed\\/([\\w-]{11})/)||[])[1]||new URLSearchParams(location.search).get('v');const k=M[id];const old=document.getElementById('cleanmute-dot');if(old)old.remove();const b=document.createElement('div');b.id='cleanmute-dot';b.style.cssText='position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:2147483647;width:10px;height:10px;border-radius:50%;pointer-events:none;background:#2ecc71;box-shadow:0 0 0 1px rgba(0,0,0,.55)';document.body.appendChild(b);if(!k){b.style.background='#f0a500';return}clearInterval(window.__cm);let we=false;window.__cm=setInterval(()=>{const v=document.querySelector('video');if(!v)return;const p=document.getElementById('movie_player'),t=v.currentTime,inn=k.some(m=>t>=m[0]-L&&t<=m[1]);const mu=p&&p.isMuted?p.isMuted():v.muted;if(inn&&!we){if(!mu){p&&p.mute?p.mute():v.muted=true;we=true}}else if(!inn&&we){p&&p.unMute?p.unMute():v.muted=false;we=false}b.style.background=inn?'#e74c3c':'#2ecc71'},40)})();void 0`;
-let bmCode = '';
-function buildBookmark() {
-  const marks = allMarks();
-  bmCode = 'javascript:' + encodeURIComponent(BM_BODY.replace('__MARKS__', JSON.stringify(marks)));
-  $('bm').href = bmCode;
-  const n = Object.keys(marks).length;
-  $('bmlist').textContent = n === 1 ? '1 video' : n + ' videos';
+$('bmcopy').onclick = () => copyText(bmCode, 'Clean mute code');
+$('ctvcopy').onclick = () => copyText(ctvCode, 'Clean this video code');
+
+// Ad-free player address: YouTube's own no-cookie player, with the marks after the #.
+function adFreeUrl() {
+  const m = list.map(r => r.s.toFixed(1) + '-' + r.e.toFixed(1)).join(',');
+  return 'https://www.youtube-nocookie.com/embed/' + video + '?rel=0&iv_load_policy=3' + (startAt ? '&start=' + startAt : '') + (m ? '#cleanmute=' + m : '');
 }
-$('bm').addEventListener('click', ev => { ev.preventDefault(); $('status').textContent = 'Drag the Clean mute button to your bookmarks bar instead of clicking it.'; });
-$('bmcopy').onclick = async () => {
-  try { await navigator.clipboard.writeText(bmCode); $('status').textContent = 'Bookmark code copied.'; }
-  catch (e) { $('url').value = bmCode; $('url').select(); $('status').textContent = 'Copy the bookmark code from the link box.'; }
-};
 $('rows').addEventListener('change', ev => {
   const el = ev.target, r = list[el.dataset.i]; if (!r) return;
   if (el.dataset.k === 'w') r.w = el.value;
@@ -270,7 +266,7 @@ function wordRegex(list) {
   return new RegExp('(?<![a-z])(?:' + parts.join('|') + ')(?![a-z])', 'gi');
 }
 
-$('find').onclick = () => {
+function runFinder() {
   const segs = parseTranscript($('tx').value);
   if (!segs.length) { $('status').textContent = 'No times found. Paste the transcript with its time stamps.'; return; }
   const re = wordRegex($('words').value), dur = player && player.getDuration ? player.getDuration() : 0;
@@ -281,24 +277,25 @@ $('find').onclick = () => {
     for (const m of s.text.matchAll(re)) {
       found++;
       const at = s.t + span * (m.index + m[0].length / 2) / len;      // estimated time of the word
-      const r = {s: Math.max(0, at - 1.5), e: at + 1.5, w: 'auto: ' + m[0]};   // estimates can be ~2 s off
+      const r = {s: Math.max(0, at - 1.3), e: at + 2.0, w: 'auto: ' + m[0]};   // estimates can be ~2 s off, more often early than late
       if (dur) { if (at > dur) continue; r.e = Math.min(r.e, dur); }
       if (!list.some(x => x.s <= r.e && r.s <= x.e)) { list.push(r); added++; }
     }
   });
   save(); render();
   $('status').textContent = found ? `Found ${found} word${found > 1 ? 's' : ''}, added ${added} new mark${added === 1 ? '' : 's'}${found > added ? ` (${found - added} already covered by existing marks)` : ''}. Test each one.` : 'No listed words found in the transcript.';
-};
+}
+$('find').onclick = runFinder;
 
 // Link that carries the video and its marks, e.g. ?v=ID&mute=2156.1-2157.1,2713.8-2714.6
 function shareLink() {
   const base = location.origin === 'null' ? location.href.split('?')[0] : location.origin + location.pathname;
   const m = list.map(r => r.s.toFixed(1) + '-' + r.e.toFixed(1)).join(',');
-  return base + '?v=' + video + (startAt ? '&start=' + startAt : '') + (m ? '&mute=' + m : '');
+  return base + '?v=' + video + (startAt ? '&start=' + startAt : '') + (m ? '&mute=' + m : '') + '&play=adfree';
 }
 $('copy').onclick = async () => {
   const link = shareLink();
-  try { await navigator.clipboard.writeText(link); $('status').textContent = 'Link copied.'; }
+  try { await navigator.clipboard.writeText(link); $('status').textContent = 'Class link copied. Opening it goes straight to the ad-free player with these marks.'; }
   catch (e) { $('url').value = link; $('url').select(); $('status').textContent = 'Copy the selected link from the box.'; }
 };
 
@@ -340,6 +337,7 @@ function showTitle() {
 // Starting video: from the page link (?v=…&mute=…), else the last one used, else the first video.
 {
   const q = new URLSearchParams(location.search);
+  const txHash = location.hash.startsWith('#tx=') ? location.hash.slice(4) : null;
   const p = q.get('v') ? parseLink(q.get('v')) : null;
   let marks = null;
   if (p && q.get('mute')) {
@@ -348,6 +346,17 @@ function showTitle() {
   const last = store.get(LAST_KEY);
   if (p) setVideo(p.id, parseInt(q.get('start'), 10) || 0, marks);
   else setVideo(/^[\w-]{11}$/.test(last || '') ? last : FIRST_VIDEO, 0);
+  if (p && q.get('play') === 'adfree') {          // class link: hop straight to the ad-free player
+    location.replace(adFreeUrl());
+  } else if (txHash !== null) {                   // arrived from the Clean this video bookmark
+    $('list').open = true; $('finder').open = true;
+    if (txHash === 'none') { $('status').textContent = "This video has no transcript on YouTube. Mark words by ear with M."; }
+    else {
+      let text = ''; try { text = decodeURIComponent(txHash); } catch (e) {}
+      $('tx').value = text;
+      runFinder();
+    }
+  }
 }
 
 window.onYouTubeIframeAPIReady = () => {
@@ -356,7 +365,7 @@ window.onYouTubeIframeAPIReady = () => {
     videoId: video,
     playerVars: {rel: 0, iv_load_policy: 3, playsinline: 1, start: startAt || undefined, origin: location.origin === 'null' ? undefined : location.origin},
     events: {
-      onReady: () => { $('status').textContent = 'Ready. Auto-mute is on.'; showTitle(); setInterval(tick, 40); },
+      onReady: () => { if (/^Loading/.test($('status').textContent)) $('status').textContent = 'Ready. Auto-mute is on.'; showTitle(); setInterval(tick, 40); },
       onStateChange: showTitle,
       onError: e => { $('status').textContent = 'YouTube error ' + e.data + (e.data === 153 ? ': open this page from a web address, not a file.' : (e.data === 101 || e.data === 150 ? ': this video does not allow embedding.' : '')); }
     }
