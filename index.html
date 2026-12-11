@@ -27,6 +27,8 @@ td,th{padding:6px;text-align:left;border-bottom:1px solid #2c333b;font-size:15px
 th{color:var(--dim);font-weight:500}
 input{font:inherit;font-size:16px;width:100%;padding:8px;border-radius:6px;border:1px solid #3a434d;background:#0f1215;color:var(--ink)}
 input.t{max-width:110px}
+textarea{font:inherit;font-size:16px;width:100%;padding:8px;border-radius:6px;border:1px solid #3a434d;background:#0f1215;color:var(--ink);margin:6px 0}
+#finder{background:#232a31;margin:10px 0}
 #url{flex:1 1 320px;min-height:44px}
 p.note,ol.note{color:var(--dim);font-size:14px;margin:6px 0}
 ol.note li{margin:6px 0}
@@ -61,6 +63,22 @@ a.bm{display:inline-block;padding:8px 14px;border-radius:6px;background:var(--ok
     <button id="copy">Copy link with these marks</button>
     <button id="reset">Reset list</button>
   </div>
+  <details id="finder">
+    <summary>Find words automatically from the transcript</summary>
+    <ol class="note">
+      <li>Open the video on youtube.com, click <b>…more</b> under it, then <b>Show transcript</b>.</li>
+      <li>Select all the transcript text (drag from the first line to the last), copy it, and paste it below.</li>
+      <li>Press <b>Find and mark</b>. Each word gets a mark labelled "auto"; press Test on each and adjust.</li>
+    </ol>
+    <textarea id="tx" rows="5" placeholder="Paste the transcript here (lines start with times like 35:49)"></textarea>
+    <label class="note" for="words">Words to find (comma separated; a * matches any ending, e.g. damn*):</label>
+    <input id="words" autocomplete="off">
+    <div class="bar">
+      <button id="find" type="button">Find and mark</button>
+      <button id="wordsReset" type="button">Default word list</button>
+    </div>
+    <p class="note">The transcript only gives a time every few seconds, so the page estimates where each word falls and mutes about 2 seconds around it. Auto-captions write bleeped words as [ __ ]; those are found too. Captions can leave words out, so listen through once.</p>
+  </details>
   <p class="note">To catch a word you hear: press <b>M</b> (or "Mark a word here") right after it. That adds a row from 1.5 s before to 0.3 s after; nudge the times, then press Test (it jumps 4 s before the spot).</p>
   <p class="note">Marks are saved only in the browser where you made them. To use them on another screen (like the classroom TV), press "Copy link with these marks" and open that link there.</p>
 </details>
@@ -187,7 +205,57 @@ $('reset').onclick = () => {
 };
 function mark() { if (!player) return; const t = player.getCurrentTime(); list.push({s: Math.max(0, t - 1.5), e: t + 0.3, w: 'marked'}); save(); render(); $('status').textContent = 'Marked ' + fmt(t); }
 $('mark').onclick = mark;
-document.addEventListener('keydown', ev => { if ((ev.key === 'm' || ev.key === 'M') && ev.target.tagName !== 'INPUT') mark(); });
+document.addEventListener('keydown', ev => { if ((ev.key === 'm' || ev.key === 'M') && !/^(INPUT|TEXTAREA)$/.test(ev.target.tagName)) mark(); });
+
+// ---- find words in a pasted YouTube transcript ----
+const DEFAULT_WORDS = 'fuck*, motherfuck*, shit*, bullshit, damn*, goddamn*, hell, ass, asses, asshole*, jackass, bitch*, bastard*, crap*, piss*, dick*, cock*, pussy, slut*, whore*, douche*, wtf';
+const WORDS_KEY = 'clean-player-words';
+$('words').value = store.get(WORDS_KEY) || DEFAULT_WORDS;
+$('words').addEventListener('change', () => store.set(WORDS_KEY, $('words').value));
+$('wordsReset').onclick = () => { $('words').value = DEFAULT_WORDS; store.set(WORDS_KEY, DEFAULT_WORDS); };
+
+// Turn the pasted text into [{t: seconds, text}] segments.
+function parseTranscript(raw) {
+  const stamp = /^\s*((?:\d+:)?\d{1,2}:\d{2})\b\s*(.*)$/;
+  const spoken = /^\s*(\d+ hours?,?\s*)?(\d+ minutes?,?\s*)?(\d+ seconds?)?\s*/; // "35 minutes, 49 seconds" (screen-reader text)
+  const segs = [];
+  for (const line of raw.split(/\r?\n/)) {
+    const m = stamp.exec(line);
+    if (m) { segs.push({t: parseTime(m[1]), text: m[2].replace(spoken, '')}); }
+    else if (segs.length && line.trim()) {
+      const s = segs[segs.length - 1], rest = line.replace(spoken, '').trim();
+      if (rest) s.text += (s.text ? ' ' : '') + rest;
+    }
+  }
+  return segs.filter(s => !isNaN(s.t));
+}
+
+function wordRegex(list) {
+  const parts = list.split(',').map(w => w.trim().toLowerCase()).filter(Boolean)
+    .map(w => w.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[a-z]*'));
+  parts.push('\\[\\s*_+\\s*\\]');   // auto-captions show bleeped words as [ __ ]
+  return new RegExp('(?<![a-z])(?:' + parts.join('|') + ')(?![a-z])', 'gi');
+}
+
+$('find').onclick = () => {
+  const segs = parseTranscript($('tx').value);
+  if (!segs.length) { $('status').textContent = 'No times found. Paste the transcript with its time stamps.'; return; }
+  const re = wordRegex($('words').value), dur = player && player.getDuration ? player.getDuration() : 0;
+  let added = 0, found = 0;
+  segs.forEach((s, i) => {
+    const end = i + 1 < segs.length ? segs[i + 1].t : s.t + Math.max(3, s.text.length / 15);
+    const span = Math.max(0.5, Math.min(end - s.t, 15)), len = Math.max(1, s.text.length);
+    for (const m of s.text.matchAll(re)) {
+      found++;
+      const at = s.t + span * (m.index + m[0].length / 2) / len;      // estimated time of the word
+      const r = {s: Math.max(0, at - 1.0), e: at + 1.0, w: 'auto: ' + m[0]};
+      if (dur) r.e = Math.min(r.e, dur);
+      if (!list.some(x => x.s <= r.e && r.s <= x.e)) { list.push(r); added++; }
+    }
+  });
+  save(); render();
+  $('status').textContent = found ? `Found ${found} word${found > 1 ? 's' : ''}, added ${added} new mark${added === 1 ? '' : 's'} (others overlap existing marks). Test each one.` : 'No listed words found in the transcript.';
+};
 
 // Link that carries the video and its marks, e.g. ?v=ID&mute=2156.1-2157.1,2713.8-2714.6
 function shareLink() {
